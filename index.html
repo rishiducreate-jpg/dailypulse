@@ -56,6 +56,12 @@ dialog[open]{animation:rise .3s}
 dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
 dialog form,dialog section{display:grid;gap:10px;margin-top:12px}
 .row{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.item{display:grid;gap:8px}
+.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}
+.badge{font-size:.75rem;font-weight:600;color:var(--accent);border:1px solid var(--accent);border-radius:99px;padding:2px 8px}
+#mine .edit{display:flex;gap:6px;margin:0}
+#mine .edit input{flex:1;min-width:0}
 [hidden]{display:none!important}
 footer{color:var(--mute);font-size:.85rem}
 @keyframes rise{from{opacity:0;transform:translateY(24px)}}
@@ -118,14 +124,36 @@ function go(id) {
   render(); scrollTo(0, 0);
 }
 
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').className = 'show';
+  setTimeout(() => $('toast').className = '', 2500);
+}
+
+// Image eka kalin load karala thiyagannawa
+const files = new Map();
+function imageFile(n) {
+  if (!files.has(n.id)) files.set(n.id, fetch(n.image_url)
+    .then(r => { if (!r.ok) throw new Error(); return r.blob(); })
+    .then(b => b.type.startsWith('image/') ? new File([b], 'news.' + b.type.split('/')[1].split('+')[0], {type:b.type}) : null)
+    .catch(() => null));
+  return files.get(n.id);
+}
+
 async function share(n) {
   const url = location.origin + location.pathname + '?news=' + n.id;
   try {
-    if (navigator.share) return await navigator.share({title: n.title, url});
+    if (navigator.share) {
+      const file = await imageFile(n);
+      if (file && navigator.canShare?.({files:[file]})) {
+        // samahara apps image ekka link eka ain karanawa, e nisa copy karanawa
+        navigator.clipboard?.writeText(url).then(() => toast('Link copied'), () => {});
+        return await navigator.share({files:[file], title:n.title, text:n.title + '\n' + url});
+      }
+      return await navigator.share({title:n.title, url});
+    }
     await navigator.clipboard.writeText(url);
-    $('toast').textContent = 'Link copied';
-    $('toast').className = 'show';
-    setTimeout(() => $('toast').className = '', 2000);
+    toast('Link copied');
   } catch (e) {
     if (e.name !== 'AbortError') prompt('Copy this link', url);
   }
@@ -136,7 +164,7 @@ function card(n) {
   const actions = el('div', {className:'actions'});
   if (/^https?:\/\//i.test(n.link || ''))
     actions.append(el('a', {className:'btn primary', href:n.link, target:'_blank', rel:'noopener', textContent:'See more about this'}));
-  actions.append(el('button', {textContent:'Share', onclick:() => share(n)}));
+  actions.append(el('button', {textContent:'Share', onpointerdown:() => imageFile(n), onclick:() => share(n)}));
   return el('article', {},
     el('div', {className:'pic', onclick:open}, el('img', {src:n.image_url, alt:n.title, loading:'lazy'})),
     el('h2', {textContent:n.title, onclick:open}),
@@ -163,21 +191,41 @@ async function load() {
 }
 
 function renderMine() {
-  $('mine').replaceChildren(...news.map(n => el('div', {className:'row'},
-    el('span', {textContent:n.title}),
-    el('button', {textContent:'Delete', onclick:async () => {
-      if (!confirm('Delete this story?')) return;
-      const {error} = await db.from('news').delete().eq('id', n.id);
+  $('mine').replaceChildren(...news.map(n => {
+    const input = el('input', {type:'url', value:n.link || '', placeholder:'https://...'});
+    const form = el('form', {className:'edit', hidden:true}, input, el('button', {className:'primary', textContent:'Save'}));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const link = input.value.trim() || null;
+      if (link === (n.link || null)) { form.hidden = true; return; }
+      const {data, error} = await db.from('news').update({link, link_edited:true}).eq('id', n.id).select();
       if (error) return alert(error.message);
-      await db.storage.from('news-images').remove([n.image_url.split('/news-images/')[1]]);
-      load();
-    }}))));
+      if (!data.length) return alert('Update wune naha. Supabase eke update policy eka balanna.');
+      await load();
+    };
+    const tools = el('span', {className:'tools'});
+    if (!n.link_edited) tools.append(el('span', {className:'badge', textContent:'Link not edited'}));
+    tools.append(
+      el('button', {textContent:'Edit', onclick:() => { form.hidden = !form.hidden; if (!form.hidden) input.focus(); }}),
+      el('button', {textContent:'Delete', onclick:async () => {
+        if (!confirm('Delete this story?')) return;
+        const {error} = await db.from('news').delete().eq('id', n.id);
+        if (error) return alert(error.message);
+        const path = n.image_url.split('/news-images/')[1];
+        if (path) await db.storage.from('news-images').remove([path]);
+        load();
+      }}));
+    return el('div', {className:'item'},
+      el('div', {className:'row'}, el('span', {textContent:n.title}), tools),
+      form);
+  }));
 }
 
 async function openAdmin() {
   if ($('admin').open) return;
   const {data} = await db.auth.getSession();
   showPanel(!!data.session);
+  load();
   $('admin').showModal();
 }
 function showPanel(on) { $('login').hidden = on; $('panel').hidden = !on; }
@@ -199,7 +247,7 @@ $('add').onsubmit = async e => {
     const up = await db.storage.from('news-images').upload(path, file);
     if (up.error) throw up.error;
     const image_url = db.storage.from('news-images').getPublicUrl(path).data.publicUrl;
-    const {error} = await db.from('news').insert({title:$('title').value.trim(), body:$('body').value.trim(), link:$('link').value.trim() || null, image_url});
+    const {error} = await db.from('news').insert({title:$('title').value.trim(), body:$('body').value.trim(), link:$('link').value.trim() || null, link_edited:!!$('link').value.trim(), image_url});
     if (error) throw error;
     $('add').reset(); await load(); alert('News published');
   } catch (err) { alert('Publish failed: ' + err.message); }
