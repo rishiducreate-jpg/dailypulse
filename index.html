@@ -98,6 +98,7 @@ footer{color:var(--mute);font-size:.85rem}
       <button class="primary" id="publish">Publish news</button>
     </form>
     <div id="mine" style="display:grid;gap:8px"></div>
+    <button id="autoLinks" type="button" class="primary">Auto Add 5 Links Randomly</button>
     <button id="logout">Log out</button>
   </section>
 </dialog>
@@ -190,6 +191,66 @@ async function load() {
   news = data; render(); renderMine();
 }
 
+const AUTO_LINKS = [
+  'https://uplcm.com/4/10432414',
+  'https://uplcm.com/4/10611596',
+  'https://uplcm.com/4/11145376',
+  'https://uplcm.com/4/10402495',
+  'https://uplcm.com/4/10448607'
+];
+
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+async function autoAddLinks() {
+  const btn = $('autoLinks');
+  if (!confirm('Randomly add these 5 links to stories marked "Link not edited"? Existing edited links will not be changed.')) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Saving links...';
+  try {
+    // Fetch the latest records to avoid using stale admin-panel data.
+    const {data: pending, error: fetchError} = await db
+      .from('news')
+      .select('id, link, link_edited')
+      .or('link_edited.is.null,link_edited.eq.false');
+    if (fetchError) throw fetchError;
+
+    const targets = shuffle(pending || []).slice(0, AUTO_LINKS.length);
+    const links = shuffle(AUTO_LINKS);
+    if (!targets.length) {
+      alert('No stories marked "Link not edited" were found.');
+      return;
+    }
+
+    let saved = 0;
+    for (let i = 0; i < targets.length; i++) {
+      const {data, error} = await db.from('news')
+        .update({link: links[i], link_edited: true})
+        .eq('id', targets[i].id)
+        .or('link_edited.is.null,link_edited.eq.false')
+        .select('id');
+      if (error) throw error;
+      if (data?.length) saved++;
+    }
+
+    await load();
+    alert(`${saved} of ${AUTO_LINKS.length} links saved randomly.${targets.length < AUTO_LINKS.length ? ` Only ${targets.length} unedited stories were available.` : ''}`);
+  } catch (err) {
+    alert('Could not auto-add links: ' + err.message);
+    await load();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Auto Add 5 Links Randomly';
+  }
+}
+
 function renderMine() {
   $('mine').replaceChildren(...news.map(n => {
     const input = el('input', {type:'url', value:n.link || '', placeholder:'https://...'});
@@ -237,6 +298,7 @@ $('login').onsubmit = async e => {
   $('pass').value = ''; showPanel(true);
 };
 $('logout').onclick = async () => { await db.auth.signOut(); showPanel(false); };
+$('autoLinks').onclick = autoAddLinks;
 
 $('add').onsubmit = async e => {
   e.preventDefault();
