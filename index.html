@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily Pulse</title>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600&family=Newsreader:opsz,wght@6..72,700;6..72,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#0d1b2a;--mute:#5b6675;--line:#e1e5eb;--accent:#c8102e;--on:#fff;--shade:#0d1b2a1f}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c121b;--card:#151e2b;--ink:#eef1f6;--mute:#9ba7b8;--line:#273346;--accent:#ff5468;--on:#14060a;--shade:#0008}}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font:16px/1.65 'Libre Franklin',system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--card) 85%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);border-top:4px solid var(--accent)}
+.bar,main,footer{max-width:1160px;margin:auto;padding:14px 20px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+main{padding-top:28px;min-height:75vh}
+h1{font:800 2rem 'Newsreader',Georgia,serif;letter-spacing:-.02em;cursor:pointer}
+h2{font:700 1.35rem/1.25 'Newsreader',Georgia,serif}
+input,textarea,button,.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px}
+button,.btn{cursor:pointer;text-decoration:none;display:inline-block;font-weight:600;transition:transform .2s,box-shadow .2s,border-color .2s}
+button:hover,.btn:hover{transform:translateY(-2px);box-shadow:0 6px 14px var(--shade);border-color:var(--mute)}
+button:active,.btn:active{transform:scale(.97)}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#search{width:min(100%,340px);border-radius:99px;padding-inline:18px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:24px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding-bottom:18px;transition:transform .35s,box-shadow .35s}
+article>:not(.pic){margin-inline:18px}
+article:hover{transform:translateY(-6px);box-shadow:0 18px 36px var(--shade)}
+.pic{overflow:hidden;cursor:pointer;aspect-ratio:16/9}
+.pic img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
+article:hover img{transform:scale(1.06)}
+h2{cursor:pointer;transition:color .2s}
+article h2:hover{color:var(--accent)}
+time{color:var(--mute);font-size:.85rem}
+.desc{white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.featured article,.single article{animation:rise .6s both;animation-delay:calc(var(--i)*90ms)}
+@media(min-width:760px){
+.featured article:first-child{grid-column:1/-1;display:grid;grid-template-columns:1.4fr 1fr;grid-template-rows:1fr auto auto auto 1fr;column-gap:8px;padding:0;min-height:380px}
+.featured article:first-child .pic{grid-row:1/-1;aspect-ratio:auto;position:relative}
+.featured article:first-child img{position:absolute}
+.featured article:first-child>:not(.pic){grid-column:2}
+.featured article:first-child h2{grid-row:2;font-size:2.3rem}
+}
+#list.single{display:block;max-width:760px;margin:auto}
+.single .desc{display:block}
+.single h2{font-size:2rem}
+.skeleton{height:320px;border-radius:14px;background:linear-gradient(100deg,var(--line) 30%,var(--card) 50%,var(--line) 70%) 0/300% 100%;animation:shine 1.4s infinite linear}
+#back,#msg{margin-bottom:16px}
+#toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .3s,translate .3s}
+#toast.show{opacity:1;translate:-50% -8px}
+dialog{margin:auto;width:min(94vw,520px);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:22px}
+dialog[open]{animation:rise .3s}
+dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
+dialog form,dialog section{display:grid;gap:10px;margin-top:12px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+[hidden]{display:none!important}
+footer{color:var(--mute);font-size:.85rem}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <h1 id="home">Daily Pulse</h1>
+  <input id="search" type="search" placeholder="Search news" aria-label="Search news">
+</div></header>
+<main>
+  <button id="back" hidden>Back to all news</button>
+  <p id="msg"></p>
+  <div id="list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+</main>
+<div id="toast" role="status"></div>
+<footer><span id="secret" style="display:inline-block;padding:12px 0;user-select:none;touch-action:manipulation">© Daily Pulse</span></footer>
+
+<dialog id="admin">
+  <div class="row" style="border:0"><h2>Admin Panel</h2><button id="close">Close</button></div>
+  <form id="login">
+    <input id="email" type="email" placeholder="Admin email" required>
+    <input id="pass" type="password" placeholder="Password" required>
+    <button class="primary">Log in</button>
+  </form>
+  <section id="panel" hidden>
+    <form id="add">
+      <input id="title" placeholder="News title" required>
+      <textarea id="body" rows="5" placeholder="News details" required></textarea>
+      <label>Image <input id="image" type="file" accept="image/*" required></label>
+      <input id="link" type="url" placeholder="See more link (https://...)">
+      <button class="primary" id="publish">Publish news</button>
+    </form>
+    <div id="mine" style="display:grid;gap:8px"></div>
+    <button id="logout">Log out</button>
+  </section>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db = supabase.createClient(
+  'https://jtxsujkrvuazqgdrnefd.supabase.co',
+  'sb_publishable_z5Phk4-1OqoZoI8iqR8Pcg_IkTvrudi'
+);
+const $ = id => document.getElementById(id);
+let news = [];
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+const when = d => new Date(d).toLocaleString('en-US', {dateStyle:'long', timeStyle:'short'});
+const currentId = () => new URLSearchParams(location.search).get('news');
+
+function go(id) {
+  history.pushState(null, '', id ? '?news=' + id : location.pathname);
+  render(); scrollTo(0, 0);
+}
+
+async function share(n) {
+  const url = location.origin + location.pathname + '?news=' + n.id;
+  try {
+    if (navigator.share) return await navigator.share({title: n.title, url});
+    await navigator.clipboard.writeText(url);
+    $('toast').textContent = 'Link copied';
+    $('toast').className = 'show';
+    setTimeout(() => $('toast').className = '', 2000);
+  } catch (e) {
+    if (e.name !== 'AbortError') prompt('Copy this link', url);
+  }
+}
+
+function card(n) {
+  const open = () => go(n.id);
+  const actions = el('div', {className:'actions'});
+  if (/^https?:\/\//i.test(n.link || ''))
+    actions.append(el('a', {className:'btn primary', href:n.link, target:'_blank', rel:'noopener', textContent:'See more about this'}));
+  actions.append(el('button', {textContent:'Share', onclick:() => share(n)}));
+  return el('article', {},
+    el('div', {className:'pic', onclick:open}, el('img', {src:n.image_url, alt:n.title, loading:'lazy'})),
+    el('h2', {textContent:n.title, onclick:open}),
+    el('time', {textContent:when(n.created_at)}),
+    el('p', {className:'desc', textContent:n.body}),
+    actions);
+}
+
+function render() {
+  const id = currentId();
+  const q = $('search').value.trim().toLowerCase();
+  const shown = news.filter(n => id ? String(n.id) === id : (n.title + ' ' + n.body).toLowerCase().includes(q));
+  $('list').className = id ? 'single' : q ? '' : 'featured';
+  $('list').replaceChildren(...shown.map((n, i) => { const c = card(n); c.style.setProperty('--i', Math.min(i, 8)); return c; }));
+  $('back').hidden = !id;
+  $('msg').textContent = shown.length ? '' : id ? 'This story was not found.' : q ? 'No stories match your search.' : 'No news yet.';
+  document.title = (id && shown[0] ? shown[0].title + ' | ' : '') + 'Daily Pulse';
+}
+
+async function load() {
+  const {data, error} = await db.from('news').select('*').order('created_at', {ascending:false});
+  if (error) { $('list').replaceChildren(); return $('msg').textContent = 'Could not load news: ' + error.message; }
+  news = data; render(); renderMine();
+}
+
+function renderMine() {
+  $('mine').replaceChildren(...news.map(n => el('div', {className:'row'},
+    el('span', {textContent:n.title}),
+    el('button', {textContent:'Delete', onclick:async () => {
+      if (!confirm('Delete this story?')) return;
+      const {error} = await db.from('news').delete().eq('id', n.id);
+      if (error) return alert(error.message);
+      await db.storage.from('news-images').remove([n.image_url.split('/news-images/')[1]]);
+      load();
+    }}))));
+}
+
+async function openAdmin() {
+  if ($('admin').open) return;
+  const {data} = await db.auth.getSession();
+  showPanel(!!data.session);
+  $('admin').showModal();
+}
+function showPanel(on) { $('login').hidden = on; $('panel').hidden = !on; }
+
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.auth.signInWithPassword({email:$('email').value, password:$('pass').value});
+  if (error) return alert('Login failed: ' + error.message);
+  $('pass').value = ''; showPanel(true);
+};
+$('logout').onclick = async () => { await db.auth.signOut(); showPanel(false); };
+
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('publish'), file = $('image').files[0];
+  btn.disabled = true; btn.textContent = 'Publishing...';
+  try {
+    const path = Date.now() + '.' + file.name.split('.').pop().toLowerCase();
+    const up = await db.storage.from('news-images').upload(path, file);
+    if (up.error) throw up.error;
+    const image_url = db.storage.from('news-images').getPublicUrl(path).data.publicUrl;
+    const {error} = await db.from('news').insert({title:$('title').value.trim(), body:$('body').value.trim(), link:$('link').value.trim() || null, image_url});
+    if (error) throw error;
+    $('add').reset(); await load(); alert('News published');
+  } catch (err) { alert('Publish failed: ' + err.message); }
+  btn.disabled = false; btn.textContent = 'Publish news';
+};
+
+addEventListener('keydown', e => {
+  // Ctrl+N, Ctrl+Alt+N
+  if (e.ctrlKey && e.code === 'KeyN') { e.preventDefault(); openAdmin(); }
+});
+addEventListener('hashchange', () => location.hash === '#admin' && openAdmin());
+if (location.hash === '#admin') openAdmin();
+$('close').onclick = () => $('admin').close();
+// Phone: footer eke නම 5 පාරක් ඉක්මනින් tap කරන්න
+let taps = 0, tapTimer;
+$('secret').onclick = () => {
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => taps = 0, 1000);
+  if (++taps === 5) { taps = 0; openAdmin(); }
+};
+$('search').oninput = () => currentId() ? go() : render();
+$('home').onclick = $('back').onclick = () => { $('search').value = ''; go(); };
+addEventListener('popstate', render);
+load();
+</script>
+</body>
+</html>
