@@ -334,6 +334,12 @@ $('search').oninput = () => currentId() ? go() : render();
 $('home').onclick = $('back').onclick = () => { $('search').value = ''; go(); };
 addEventListener('popstate', render);
 load();
+
+// Automatically check for new stories every minute while this page is visible.
+// Pause polling while the Admin Panel is open to avoid interrupting edits.
+setInterval(() => {
+  if (!document.hidden && !$('admin').open) load();
+}, 60 * 1000);
 </script>
 </body>
 </html>
